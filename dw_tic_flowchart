@@ -1,0 +1,62 @@
+digraph DW_TIC {
+	fontsize=10 rankdir=TB
+	node [color="#2b6cb0" fillcolor="#f7fbff" fontname=Helvetica fontsize=10 margin=0.2 shape=box style="rounded,filled"]
+	title [label="ENTERPRISE / GOVERNMENT ORGANIZATION
+(Security Operations Center • IT Dept • Employees)" fillcolor="#2b6cb0" fontcolor=white fontsize=11]
+	system [label="DARKWEB THREAT INTELLIGENCE CENTER
+(Deployed on secure server)" fillcolor="#2b9bd9" fontcolor=white fontsize=11]
+	data_source [label="1. DATA SOURCE LAYER
+• OSINT APIs (HIBP, IntelX, CODA)
+• Synthetic posts (safe)
+• Local JSON imports"]
+	collection [label="2. DATA COLLECTION & STORAGE
+• async fetchers (aiohttp)
+• import scripts → SQLAlchemy
+• Tables: Source, Record, Indicator, Alert, Actor"]
+	cleaning [label="3. TEXT CLEANING & NORMALIZATION
+• remove HTML/noise, de-obfuscation
+• tokenization, lemmatization (spaCy)
+• output → Record.clean_text"]
+	ai_detect [label="4. AI DETECTION (DarkBERT / DistilBERT)
+• classify: leak / non-leak
+• confidence scores
+• regex + spaCy NER → Indicators"]
+	relation [label="5. RELATION EXTRACTION & GRAPH
+• triples: (Actor → leaked → Email)
+• Neo4j (py2neo) storage
+• visualized via D3.js"]
+	risk [label="6. RISK SCORING (XGBoost / LightGBM)
+• features: freq, actor reputation, confidence
+• output: Low / Medium / High → Alert table"]
+	dashboard [label="7. DASHBOARD & VISUALIZATION
+• Live feed (Socket.IO)
+• Risk pie chart (Chart.js)
+• Neo4j graph (D3.js)
+• Color-coded alerts"]
+	alerting [label="8. ALERTING & NOTIFICATION
+• WebSocket broadcast
+• SMS (Twilio), Email (SendGrid), Webhooks"]
+	xai [label="9. XAI (SHAP / LIME)
+• token-level explanations
+• API: /api/xai/explain"]
+	testing [label="10. TESTING & TRAINING
+• fine-tune DistilBERT
+• balanced dataset (leak / non-leak)
+• pytest pipeline"]
+	deploy [label="11. DEPLOYMENT
+• Flask + FastAPI hybrid
+• Host: local or cloud (EC2, Azure)
+• Dashboard URL: /dashboard"]
+	title -> system [arrowhead=none]
+	system -> data_source [arrowhead=vee]
+	data_source -> collection [arrowhead=vee]
+	collection -> cleaning [arrowhead=vee]
+	cleaning -> ai_detect [arrowhead=vee]
+	ai_detect -> relation [arrowhead=vee]
+	relation -> risk [arrowhead=vee]
+	risk -> dashboard [arrowhead=vee]
+	dashboard -> alerting [arrowhead=vee]
+	alerting -> xai [arrowhead=vee]
+	xai -> testing [arrowhead=vee]
+	testing -> deploy [arrowhead=vee]
+}

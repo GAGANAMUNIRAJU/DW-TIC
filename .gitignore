@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.pyc
+
+# Virtual environment
+venv/
+
+# ML models
+*.pkl
+*.pt
+*.h5
+trained_darkbert_model/
+trained_darkbert_model_balanced/
+models/
+
+# MLFlow
+mlruns/
+
+# Database
+*.db
+instance/
+
+# Datasets
+*.csv
+data/
+graphdb/
+
+# Logs
+*.log
+config/.env
+.env

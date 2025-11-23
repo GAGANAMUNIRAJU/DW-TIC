@@ -1,0 +1,532 @@
+<!-- app/templates/dashboard.html -->
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>DW-TIC Live Dashboard</title>
+    <link
+      rel="icon"
+      href="https://cdn-icons-png.flaticon.com/512/564/564619.png"
+    />
+
+    <link
+      href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500&display=swap"
+      rel="stylesheet"
+    />
+    <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <style>
+  body {
+    font-family: "Segoe UI", Arial, sans-serif;
+    margin: 0;
+    background: url("https://cdn.wallpapersafari.com/66/34/rU6iUp.jpg") no-repeat center center fixed;
+    background-size: cover;
+    color: #868686;
+    overflow-x: hidden;
+  }
+
+  h2 {
+    text-align: left;
+    font-size: 28px;
+    padding: 16px 24px;
+    color: #00d9ff;
+    text-shadow: 0 0 6px #00ffff;
+  }
+
+  #panels {
+    display: flex;
+    gap:10px;
+    padding: 10px 24px;
+  }
+
+  #graph{
+    background: rgba(255, 255, 255, 0.573);
+    backdrop-filter: blur(10px);
+    border: 1px solid rgba(0, 255, 255, 0.2);
+    border-radius: 16px;
+    box-shadow: 0 0 10px rgba(0, 255, 255, 0.1);
+    padding: 10px;
+  }
+  #chart, #feed {
+    background: rgba(0, 0, 0, 0.6);
+    backdrop-filter: blur(10px);
+    border: 1px solid rgba(0, 255, 255, 0.2);
+    border-radius: 16px;
+    box-shadow: 0 0 10px rgba(0, 255, 255, 0.1);
+    padding: 10px;
+  }
+
+  #chart {
+    width: 350px;
+    height: 320px;
+  }
+
+  #feed {
+    width: 320px;
+    max-height: 500px;
+    overflow-y: auto;
+  }
+
+  #graph {
+    flex: 1;
+    height: 520px;
+    overflow: hidden;
+  }
+
+  .alert {
+    margin-bottom: 10px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    font-size: 13px;
+    line-height: 1.4em;
+    box-shadow: 0 0 8px rgba(0, 0, 0, 0.4);
+  }
+
+  .HIGH {
+    background: rgba(255, 77, 77, 0.15);
+    border: 1px solid rgba(255, 99, 132, 0.5);
+  }
+
+  .MEDIUM {
+    background: rgba(255, 221, 100, 0.15);
+    border: 1px solid rgba(255, 221, 100, 0.4);
+  }
+
+  .LOW {
+    background: rgba(50, 255, 200, 0.15);
+    border: 1px solid rgba(50, 255, 200, 0.3);
+  }
+
+  canvas {
+    background: transparent;
+  }
+
+  #explain-section {
+    margin: 20px;
+    background: rgba(61, 61, 92, 0.5);
+    border-radius: 10px;
+    padding: 10px;
+    border: 1px solid rgba(0, 255, 255, 0.2);
+    box-shadow: 0 0 10px rgba(0, 255, 255, 0.2);
+  }
+
+  input, select, button {
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(0, 255, 255, 0.3);
+    border-radius: 6px;
+    color: rgb(180, 173, 173);
+    padding: 6px 10px;
+  }
+
+  button:hover {
+    background: rgba(0, 255, 255, 0.3);
+    cursor: pointer;
+  }
+</style>
+
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r134/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/vanta/dist/vanta.net.min.js"></script>
+  </head>
+  <body>
+    <h2>DW-TIC Live Dashboard</h2>
+    <div id="panels">
+      <div id="chart">
+        <canvas id="severityChart"></canvas>
+      </div>
+      <div id="feed">
+        <h4>Live Alerts</h4>
+        <div id="alertsList"></div>
+      </div>
+      <div id="graph"></div>
+    </div>
+    <script>
+      const socket = io("/alerts", {
+        path: "/socket.io",
+        transports: ["websocket"],
+      });
+      const severityCounts = { HIGH: 0, MEDIUM: 0, LOW: 0 };
+
+      // --- Chart.js setup ---
+      const ctx = document.getElementById("severityChart").getContext("2d");
+      // --- Load all alerts initially for chart ---
+      fetch("/api/alerts")
+        .then((res) => res.json())
+        .then((data) => {
+          data.forEach((alert) => {
+            const sev = alert.severity || "LOW";
+            if (severityCounts[sev] !== undefined) {
+              severityCounts[sev]++;
+            }
+          });
+          chart.data.datasets[0].data = [
+            severityCounts.HIGH,
+            severityCounts.MEDIUM,
+            severityCounts.LOW,
+          ];
+          chart.update();
+        })
+        .catch((err) => console.error("Failed to fetch alerts:", err));
+
+      const chart = new Chart(ctx, {
+        type: "doughnut",
+        data: {
+          labels: ["HIGH", "MEDIUM", "LOW"],
+          datasets: [
+            {
+              data: [0, 0, 0],
+              backgroundColor: ["#ff6384", "#ffcd56", "#4bc0c0"],
+            },
+          ],
+        },
+        options: { responsive: true, maintainAspectRatio: false },
+      });
+      let showAll = false;
+      function toggleFilter() {
+        showAll = !showAll;
+        document.querySelector("button").innerText = showAll
+          ? "Show Only High"
+          : "Show All";
+      }
+      function onNewAlert(payload) {
+        if (payload.severity !== "HIGH") return; // show only high in feed
+
+        const container = document.getElementById("alertsList");
+        const div = document.createElement("div");
+        div.className = "alert " + payload.severity;
+        div.innerHTML = `
+    <b>${payload.severity}</b> 
+    <small>${payload.source || "AI Engine"}</small>
+    <div>${payload.message}</div>
+    <small>${payload.timestamp}</small>
+  `;
+        container.prepend(div);
+
+        // ✅ Update chart counts for all new alerts (even if not displayed)
+        if (payload.severity in severityCounts) {
+          severityCounts[payload.severity]++;
+          chart.data.datasets[0].data = [
+            severityCounts.HIGH,
+            severityCounts.MEDIUM,
+            severityCounts.LOW,
+          ];
+          chart.update();
+        }
+      }
+
+      // 🌈 Enhanced Graph Visualization (Phase 8 Polish)
+      let graphData = { nodes: [], edges: [] };
+      const width = document.getElementById("graph").clientWidth;
+      const height = 500;
+
+      // SVG & Groups
+      const svg = d3
+        .select("#graph")
+        .append("svg")
+        .attr("width", "100%")
+        .attr("height", height)
+        .call(
+          d3
+            .zoom()
+            .scaleExtent([0.2, 6])
+            .on("zoom", (e) => g.attr("transform", e.transform))
+        );
+
+      const g = svg.append("g");
+      const linkGroup = g.append("g").attr("class", "links");
+      const nodeGroup = g.append("g").attr("class", "nodes");
+
+      // 🎨 Node colors by type
+      const colorMap = {
+        Actor: "#e74c3c",
+        Email: "#3498db",
+        Password: "#f1c40f",
+        Forum: "#9b59b6",
+        Dataset: "#2ecc71",
+        Indicator: "#1abc9c",
+        Record: "#95a5a6",
+        Alert: "#ff6f61",
+      };
+
+      // 🧠 Render Graph
+      function renderGraph(data) {
+        graphData = data;
+        nodeGroup.selectAll("*").remove();
+        linkGroup.selectAll("*").remove();
+
+        const nodes = data.nodes;
+        const links = data.edges.map((e) => ({
+          source: e.source,
+          target: e.target,
+          rel: e.rel,
+        }));
+
+        // Simulation
+        const simulation = d3
+          .forceSimulation(nodes)
+          .force(
+            "link",
+            d3
+              .forceLink(links)
+              .id((d) => d.id)
+              .distance(120)
+          )
+          .force("charge", d3.forceManyBody().strength(-250))
+          .force("center", d3.forceCenter(width / 2, height / 2));
+
+        // Links
+        const link = linkGroup
+          .selectAll("line")
+          .data(links)
+          .enter()
+          .append("line")
+          .attr("stroke", "#ccc")
+          .attr("stroke-width", 1.2);
+
+        // Nodes
+        const node = nodeGroup
+          .selectAll("circle")
+          .data(nodes)
+          .enter()
+          .append("circle")
+          .attr("r", 8)
+          .attr("fill", (d) => colorMap[d.type] || "#999")
+          .attr("stroke", "#333")
+          .attr("stroke-width", 0.6)
+          .on("mouseover", handleMouseOver)
+          .on("mouseout", handleMouseOut)
+          .call(
+            d3
+              .drag()
+              .on("start", dragStarted)
+              .on("drag", dragged)
+              .on("end", dragEnded)
+          );
+
+        // Labels
+        const label = nodeGroup
+          .selectAll("text")
+          .data(nodes)
+          .enter()
+          .append("text")
+          .text((d) => d.label)
+          .attr("x", 12)
+          .attr("y", 4)
+          .style("font-size", "11px")
+          .style("fill", "#444");
+
+        // Simulation tick
+        simulation.on("tick", () => {
+          link
+            .attr("x1", (d) => d.source.x)
+            .attr("y1", (d) => d.source.y)
+            .attr("x2", (d) => d.target.x)
+            .attr("y2", (d) => d.target.y);
+
+          node.attr("cx", (d) => d.x).attr("cy", (d) => d.y);
+
+          label.attr("x", (d) => d.x + 10).attr("y", (d) => d.y + 4);
+        });
+
+        // 🧭 Hover tooltip
+        const tooltip = d3
+          .select("body")
+          .append("div")
+          .attr("class", "tooltip")
+          .style("position", "absolute")
+          .style("padding", "6px 10px")
+          .style("background", "#fff")
+          .style("border", "1px solid #ccc")
+          .style("border-radius", "6px")
+          .style("font-size", "12px")
+          .style("display", "none");
+
+        function handleMouseOver(event, d) {
+          tooltip
+            .style("display", "block")
+            .html(`<b>${d.type}</b><br>${d.label}`);
+          d3.select(this).transition().attr("r", 12);
+        }
+
+        function handleMouseOut(event, d) {
+          tooltip.style("display", "none");
+          d3.select(this).transition().attr("r", 8);
+        }
+
+        svg.on("mousemove", (e) => {
+          tooltip
+            .style("left", e.pageX + 10 + "px")
+            .style("top", e.pageY - 20 + "px");
+        });
+
+        // Dragging functions
+        function dragStarted(event, d) {
+          if (!event.active) simulation.alphaTarget(0.3).restart();
+          d.fx = d.x;
+          d.fy = d.y;
+        }
+        function dragged(event, d) {
+          d.fx = event.x;
+          d.fy = event.y;
+        }
+        function dragEnded(event, d) {
+          if (!event.active) simulation.alphaTarget(0);
+          d.fx = null;
+          d.fy = null;
+        }
+      }
+
+      // 🧾 Legend
+      const legend = d3
+        .select("#graph")
+        .append("div")
+        .style("display", "flex")
+        .style("flex-wrap", "wrap")
+        .style("gap", "10px")
+        .style("margin", "8px");
+
+      Object.entries(colorMap).forEach(([type, color]) => {
+        legend
+          .append("span")
+          .style("color", color)
+          .style("font-size", "13px")
+          .text("⬤ " + type);
+      });
+      // --- SOCKET.IO EVENT HANDLERS ---
+      socket.on("connect", () => {
+        console.log("✅ Connected to /alerts namespace");
+
+        // Fetch previous alerts first (to populate left side)
+        fetch("/api/alerts")
+          .then((r) => r.json())
+          .then((arr) => {
+            arr.forEach((a) => onNewAlert(a));
+          });
+      });
+
+      // Live new alerts
+      socket.on("new_alert", (payload) => {
+        console.log("📩 New alert:", payload);
+        onNewAlert(payload);
+      });
+
+      // Graph snapshot
+      socket.on("graph_snapshot", (payload) => {
+        console.log("📊 Graph snapshot received");
+        renderGraph(payload);
+      });
+    </script>
+    <div style="margin-top: 14px">
+      <h4>Explain Text</h4>
+      <textarea
+        id="explainText"
+        rows="3"
+        style="width: 100%"
+        placeholder="Paste a record or sentence here"
+      ></textarea>
+      <div style="margin-top: 6px">
+        <select id="explainMethod">
+          <option value="shap">SHAP</option>
+          <option value="lime">LIME</option>
+        </select>
+        <button id="explainBtn">Explain</button>
+      </div>
+      <div id="explainResult" style="margin-top: 8px"></div>
+    </div>
+
+    <script>
+      document.getElementById("explainBtn").onclick = async () => {
+        const text = document.getElementById("explainText").value;
+        const method = document.getElementById("explainMethod").value;
+        if (!text) return alert("Paste some text first");
+        document.getElementById("explainResult").innerHTML =
+          "Computing explainability — this may take a few seconds...";
+        try {
+          const res = await fetch("/api/xai/explain", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ text, method }),
+          });
+          const j = await res.json();
+          if (j.error) {
+            document.getElementById("explainResult").innerText =
+              "Error: " + j.error;
+            return;
+          }
+          // render token bars
+          const tokens = j.tokens || [];
+          const vals = j.values || [];
+          let html = `<b>Prediction:</b> ${j.prediction.label} (${(
+            j.prediction.score * 100
+          ).toFixed(1)}%)<br><div style="margin-top:6px">`;
+          for (let i = 0; i < tokens.length; i++) {
+            const v = vals[i];
+            const color = v > 0 ? "#ff6b6b" : "#6bb6ff";
+            const width = Math.min(300, Math.abs(v) * 200 + 20);
+            html += `<div style="display:flex;align-items:center;margin:4px 0">
+        <div style="width:140px">${tokens[i]}</div>
+        <div style="height:16px;width:${width}px;background:${color};border-radius:4px;margin-right:8px;"></div>
+        <div style="width:60px">${v.toFixed(3)}</div>
+      </div>`;
+          }
+          html += `</div>`;
+          document.getElementById("explainResult").innerHTML = html;
+        } catch (err) {
+          document.getElementById("explainResult").innerText =
+            "Fetch error: " + err;
+        }
+      };
+      // debug handlers
+      socket.on("connect", () => console.log("socket connected", socket.id));
+      socket.on("connect_error", (err) => console.error("connect_error", err));
+      socket.on("disconnect", (reason) =>
+        console.warn("socket disconnected:", reason)
+      );
+      socket.on("reconnect_attempt", () => console.log("reconnect attempt"));
+
+      // handle graph snapshot
+      socket.on("graph_snapshot", (payload) => {
+        console.log("graph snapshot received:", payload);
+        if (!payload || !payload.nodes || payload.nodes.length === 0) {
+          console.warn(
+            "Graph snapshot empty — check Neo4j content or relation_extractor."
+          );
+          // optional: show placeholder message
+          d3.select("#graph").selectAll("*").remove();
+          d3.select("#graph")
+            .append("div")
+            .text("No graph data to display")
+            .style("padding", "16px");
+          return;
+        }
+        renderGraph(payload);
+      });
+
+      // incremental alerts already done:
+      socket.on("new_alert", (payload) => {
+        console.log("new_alert", payload);
+        onNewAlert(payload);
+      });
+    </script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r134/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/vanta/dist/vanta.net.min.js"></script>
+
+    <script>
+      VANTA.NET({
+        el: "body",
+        mouseControls: true,
+        touchControls: true,
+        minHeight: 200.0,
+        minWidth: 200.0,
+        scale: 1.0,
+        scaleMobile: 1.0,
+        color: 0x00ffff,
+        backgroundColor: 0x000010,
+        points: 10.0,
+        maxDistance: 25.0,
+        spacing: 18.0,
+      });
+    </script>
+  </body>
+</html>

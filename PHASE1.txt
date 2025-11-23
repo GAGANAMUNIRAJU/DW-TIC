@@ -1,0 +1,6 @@
+Phase 1 is the foundation for every future-scope method from your papers:
+•	Transformers (DarkBERT) require the transformers/torch installs present in Phase 1.
+•	Neo4j and py2neo are ready for the knowledge graph (Phase 2).
+•	MLFlow and Airflow in requirements.txt prepare the ground for auto-orchestration (Phase 1 conceptual).
+•	Flask + SocketIO supports real-time streaming & SOC dashboard in Phase 8.
+So Phase 1 is the exact enabler for all the future-scope methods you chose.
